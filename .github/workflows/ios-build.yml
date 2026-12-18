@@ -2,9 +2,19 @@ name: Build and upload iOS to TestFlight
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
+    inputs:
+      upload_testflight:
+        description: Confirmo o envio desta versão ao TestFlight
+        type: boolean
+        required: true
+        default: false
+  pull_request:
+    branches: [main]
+    paths:
+      - package.json
+      - package-lock.json
+      - scripts/configure-ios-networking.py
+      - .github/workflows/ios-build.yml
 
 permissions:
   contents: read
@@ -14,7 +24,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  validate-ios:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          node -e "for (const k of ['ios','core','cli','android']) if (require('./node_modules/@capacitor/'+k+'/package.json').version !== '8.5.1') process.exit(1)"
+          npx --no-install cap add ios --packagemanager SPM
+          test -f ios/App/App/SceneDelegate.swift
+
   build-ios:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.upload_testflight == true
     name: Build APTRANSP for iOS and upload to TestFlight
     runs-on: macos-26
     timeout-minutes: 60
@@ -610,6 +635,7 @@ jobs:
           print(f"Provisioning profile: {os.environ['IOS_PROFILE_NAME']}")
           PY
       - name: Upload IPA to App Store Connect / TestFlight
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.upload_testflight == true
         id: testflight-upload
         timeout-minutes: 30
         env:

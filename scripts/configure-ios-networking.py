@@ -41,6 +41,14 @@ def main() -> None:
     with plist_path.open("rb") as stream:
         plist = plistlib.load(stream)
 
+    # Capacitor creates the bridge programmatically in SceneDelegate.
+    scenes = plist.get("UIApplicationSceneManifest", {}).get("UISceneConfigurations", {})
+    configs = scenes.get("UIWindowSceneSessionRoleApplication", [])
+    if len(configs) != 1 or configs[0].get("UISceneDelegateClassName") != "$(PRODUCT_MODULE_NAME).SceneDelegate":
+        raise SystemExit("Unexpected Capacitor scene template.")
+    configs[0].pop("UISceneStoryboardFile", None)
+    plist.pop("UIMainStoryboardFile", None)
+
     location_description = (
         "O APTRANSP utiliza sua localização para encontrar linhas e paradas próximas "
         "e definir a origem das suas rotas."
